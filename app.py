@@ -163,15 +163,17 @@ def create_app():
         except Exception as e:
             print(f" [!] Face encoding DB sync warning: {e}")
 
-        # Ensure a superadmin exists for demo deployments
+        # Seed initial superadmin only if ADMIN_EMAIL and ADMIN_PASSWORD env vars are provided
         try:
             from models import User
             from werkzeug.security import generate_password_hash
-            if not User.query.filter_by(role='admin').first():
+            admin_email = os.getenv('ADMIN_EMAIL')
+            admin_password = os.getenv('ADMIN_PASSWORD')
+            if admin_email and admin_password and not User.query.filter_by(role='admin').first():
                 superadmin = User(
                     username="System Admin",
-                    email="superadmin@system.com",
-                    password=generate_password_hash("admin123"),
+                    email=admin_email,
+                    password=generate_password_hash(admin_password),
                     role="admin",
                     is_active=True
                 )
