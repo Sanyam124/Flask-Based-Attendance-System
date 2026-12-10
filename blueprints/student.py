@@ -14,17 +14,8 @@ def student_dashboard():
     student_id = session.get('user_id')
     student_obj = User.query.get_or_404(student_id)
 
-    from utils import get_face_folder_name
-    profile_image_url = None
-    face_rel_dir = get_face_folder_name(student_obj)
-    student_face_dir = os.path.join(current_app.static_folder, 'faces', face_rel_dir)
-    
-    if os.path.exists(student_face_dir):
-        face_samples = sorted([f for f in os.listdir(student_face_dir) if f.lower().endswith(('.jpg', '.jpeg', '.png'))])
-        if face_samples:
-            # Use forward slashes for URLs
-            url_friendly_path = face_rel_dir.replace(os.sep, '/')
-            profile_image_url = f"faces/{url_friendly_path}/{face_samples[0]}"
+    from utils import get_profile_image_url
+    profile_image_url = get_profile_image_url(student_obj, current_app.static_folder)
     
     has_samples = profile_image_url is not None
 
@@ -91,13 +82,7 @@ def view_profile(user_id):
 
     profile_image_url = None
     if user.role == 'student':
-        from utils import get_face_folder_name
-        face_rel_dir = get_face_folder_name(user)
-        student_face_dir = os.path.join(current_app.static_folder, 'faces', face_rel_dir)
-        if os.path.exists(student_face_dir):
-            face_samples = sorted([f for f in os.listdir(student_face_dir) if f.lower().endswith(('.jpg', '.jpeg', '.png'))])
-            if face_samples:
-                url_friendly_path = face_rel_dir.replace(os.sep, '/')
-                profile_image_url = f"faces/{url_friendly_path}/{face_samples[0]}"
+        from utils import get_profile_image_url
+        profile_image_url = get_profile_image_url(user, current_app.static_folder)
 
     return render_template('profile.html', user=user, profile_image_url=profile_image_url)

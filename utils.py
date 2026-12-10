@@ -77,6 +77,39 @@ def get_face_folder_name(user):
     
     return os.path.join(org_part, class_part, user_part)
 
+
+def get_profile_image_url(user, static_folder=None):
+    """
+    Returns the profile image URL for a student:
+    - Cloudinary URL if Cloudinary is configured and the student is registered.
+    - Otherwise, local static/faces/... path if present on disk.
+    """
+    from extensions import frs
+
+    face_rel_dir = get_face_folder_name(user)
+    url_friendly_path = face_rel_dir.replace(os.sep, '/')
+
+    cloud_name = os.getenv('CLOUDINARY_CLOUD_NAME')
+    if not cloud_name:
+        cloudinary_url = os.getenv('CLOUDINARY_URL', '')
+        if '@' in cloudinary_url:
+            cloud_name = cloudinary_url.rsplit('@', 1)[-1].strip()
+
+    if cloud_name and frs.is_registered(face_rel_dir):
+        return f"https://res.cloudinary.com/{cloud_name}/image/upload/attendance_faces/{url_friendly_path}"
+
+    if static_folder:
+        student_face_dir = os.path.join(static_folder, 'faces', face_rel_dir)
+        if os.path.exists(student_face_dir):
+            face_samples = sorted([
+                f for f in os.listdir(student_face_dir)
+                if f.lower().endswith(('.jpg', '.jpeg', '.png'))
+            ])
+            if face_samples:
+                return f"faces/{url_friendly_path}/{face_samples[0]}"
+
+    return None
+
 def migrate_existing_face_data():
     """
     Scans KNOWN_FACES_DIR and renames folders and files to new descriptive formats.

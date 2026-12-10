@@ -152,24 +152,31 @@ class FaceRecognitionSystem:
         self._upload_to_cloudinary(person_id, image_path)
         return True
 
-    def _upload_to_cloudinary(self, person_id: str, image_path: str):
-        """Upload face image to Cloudinary if configured."""
-        if not (os.getenv("CLOUDINARY_URL") or (
+    def _configure_cloudinary(self) -> bool:
+        """Configure Cloudinary from env vars if present. Returns True if configured."""
+        if os.getenv("CLOUDINARY_URL"):
+            return True
+        if (
             os.getenv("CLOUDINARY_CLOUD_NAME")
             and os.getenv("CLOUDINARY_API_KEY")
             and os.getenv("CLOUDINARY_API_SECRET")
-        )):
+        ):
+            import cloudinary
+            cloudinary.config(
+                cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+                api_key=os.getenv("CLOUDINARY_API_KEY"),
+                api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+                secure=True,
+            )
+            return True
+        return False
+
+    def _upload_to_cloudinary(self, person_id: str, image_path: str):
+        """Upload face image to Cloudinary if configured."""
+        if not self._configure_cloudinary():
             return
         try:
-            import cloudinary
             import cloudinary.uploader
-            if not os.getenv("CLOUDINARY_URL"):
-                cloudinary.config(
-                    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
-                    api_key=os.getenv("CLOUDINARY_API_KEY"),
-                    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
-                    secure=True,
-                )
             public_id = person_id.replace("\\", "/")
             cloudinary.uploader.upload(
                 image_path,
@@ -180,6 +187,34 @@ class FaceRecognitionSystem:
             )
         except Exception as e:
             print(f"[FaceRecognition] Cloudinary upload skipped: {e}")
+
+    def delete_face(self, person_id: str):
+        """Remove a person's face encoding from memory, local cache, DB, and Cloudinary."""
+        filtered = [(e, n) for e, n in zip(self.known_encodings, self.known_names) if n != person_id]
+        if filtered:
+            new_encs, new_names = zip(*filtered)
+            self.known_encodings = list(new_encs)
+            self.known_names = list(new_names)
+        else:
+            self.known_encodings, self.known_names = [], []
+        self._save(self.known_encodings, self.known_names)
+
+        if has_app_context():
+            try:
+                from extensions import db
+                from models import FaceEncoding
+                FaceEncoding.query.filter_by(person_id=person_id).delete()
+                db.session.commit()
+            except Exception as e:
+                print(f"[FaceRecognition] DB delete skipped: {e}")
+
+        if self._configure_cloudinary():
+            try:
+                import cloudinary.uploader
+                public_id = f"attendance_faces/{person_id.replace(os.sep, '/').replace(chr(92), '/')}"
+                cloudinary.uploader.destroy(public_id, resource_type="image")
+            except Exception as e:
+                print(f"[FaceRecognition] Cloudinary delete skipped: {e}")
 
     def _save_to_db(self, person_id: str, enc):
         """Persist a face encoding to the database so it survives ephemeral disk resets."""

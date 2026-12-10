@@ -315,7 +315,8 @@ def admin_delete_user_permanent(user_id):
         
         # 2. Clear Biometric Data
         from utils import get_face_folder_name
-        face_dir = os.path.join(KNOWN_FACES_DIR, get_face_folder_name(user))
+        person_id = get_face_folder_name(user)
+        face_dir = os.path.join(KNOWN_FACES_DIR, person_id)
         if os.path.isdir(face_dir):
             shutil.rmtree(face_dir, ignore_errors=True)
         
@@ -329,9 +330,9 @@ def admin_delete_user_permanent(user_id):
         db.session.delete(user)
         db.session.commit()
         
-        # 4. Refresh FRS cache
+        # 4. Refresh FRS cache, DB face encoding, and Cloudinary
         from extensions import frs
-        frs.rebuild_encodings()
+        frs.delete_face(person_id)
         
         flash(f"Student '{name}' and all associated records have been permanently deleted.", "success")
 
@@ -677,7 +678,8 @@ def admin_reset_face_data(user_id):
         return redirect(url_for('admin.admin_manage_users'))
 
     from utils import get_face_folder_name
-    student_face_dir = os.path.join(KNOWN_FACES_DIR, get_face_folder_name(student))
+    person_id = get_face_folder_name(student)
+    student_face_dir = os.path.join(KNOWN_FACES_DIR, person_id)
     if os.path.exists(student_face_dir):
         shutil.rmtree(student_face_dir)
         os.makedirs(student_face_dir, exist_ok=True)
@@ -693,7 +695,7 @@ def admin_reset_face_data(user_id):
     db.session.commit()
 
     from extensions import frs
-    frs.rebuild_encodings()
+    frs.delete_face(person_id)
     flash(f"Face data for '{student.username}' has been reset.", "success")
     return redirect(request.referrer or url_for('admin.admin_manage_students'))
 

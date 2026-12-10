@@ -61,7 +61,7 @@
   <div class="profile-hero">
     <div class="hero-avatar">
       {% if profile_image_url %}
-        <img src="{{ url_for('static', filename=profile_image_url) }}" alt="Avatar">
+        <img src="{{ profile_image_url if profile_image_url.startswith('http') else url_for('static', filename=profile_image_url) }}" alt="Avatar">
       {% else %}
         {{ user.username[0]|upper }}
       {% endif %}
