@@ -183,6 +183,10 @@ def create_app():
             return redirect(url_for(dashboard_map.get(role, 'auth.login')))
         return render_template('index.html')
 
+    @app.route('/health', methods=['GET', 'HEAD'])
+    def health_check():
+        return {'status': 'ok'}, 200
+
     # WebSocket handlers for remote camera
     @socketio.on('teacher-ready')
     def handle_teacher_ready():
