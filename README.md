@@ -23,7 +23,8 @@ A professional, Flask-based attendance management system that leverages **Face R
 | Component | Technology |
 | :--- | :--- |
 | **Backend** | Python, Flask |
-| **Database** | SQLAlchemy (SQLite/MySQL/PostgreSQL) |
+| **Database** | SQLAlchemy (PostgreSQL / Neon, SQLite) |
+| **Media Storage** | Cloudinary (optional, for persistent face images) |
 | **AI/ML** | face_recognition, dlib, OpenCV |
 | **Real-time** | Flask-SocketIO (WebSockets) |
 | **Tunneling** | localhost.run (via SSH) |
@@ -78,11 +79,20 @@ A professional, Flask-based attendance management system that leverages **Face R
    ```
 
 4. **Environment Variables**:
-   Create a `.env` file in the root directory:
+   Create a `.env` file in the root directory (or configure these in Render's Environment tab):
    ```env
    SECRET_KEY=your_secret_key_here
-   SQLALCHEMY_DATABASE_URI=sqlite:///attendance.db
+   SQLALCHEMY_DATABASE_URI=postgresql://user:password@host/dbname?sslmode=require
+   # Optional: Seed initial Super Admin on first startup
+   ADMIN_EMAIL=admin@example.com
+   ADMIN_PASSWORD=your_strong_password
+   # Optional: Persist & serve face images via Cloudinary
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
    ```
+
+   > **Note:** On cloud deployments (e.g. Render), PostgreSQL stores all records **and** 128-D face encodings (`face_encoding` table), while Cloudinary stores profile images. A `/health` endpoint (`GET`/`HEAD`) is also available for UptimeRobot monitoring.
 
 5. **Run the Application**:
    ```bash
