@@ -149,7 +149,37 @@ class FaceRecognitionSystem:
         self.known_names.append(person_id)
         self._save(self.known_encodings, self.known_names)
         self._save_to_db(person_id, enc)
+        self._upload_to_cloudinary(person_id, image_path)
         return True
+
+    def _upload_to_cloudinary(self, person_id: str, image_path: str):
+        """Upload face image to Cloudinary if configured."""
+        if not (os.getenv("CLOUDINARY_URL") or (
+            os.getenv("CLOUDINARY_CLOUD_NAME")
+            and os.getenv("CLOUDINARY_API_KEY")
+            and os.getenv("CLOUDINARY_API_SECRET")
+        )):
+            return
+        try:
+            import cloudinary
+            import cloudinary.uploader
+            if not os.getenv("CLOUDINARY_URL"):
+                cloudinary.config(
+                    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+                    api_key=os.getenv("CLOUDINARY_API_KEY"),
+                    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+                    secure=True,
+                )
+            public_id = person_id.replace("\\", "/")
+            cloudinary.uploader.upload(
+                image_path,
+                folder="attendance_faces",
+                public_id=public_id,
+                overwrite=True,
+                resource_type="image",
+            )
+        except Exception as e:
+            print(f"[FaceRecognition] Cloudinary upload skipped: {e}")
 
     def _save_to_db(self, person_id: str, enc):
         """Persist a face encoding to the database so it survives ephemeral disk resets."""

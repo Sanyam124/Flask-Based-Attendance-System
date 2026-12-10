@@ -10,3 +10,4 @@ scikit-learn
 pandas
 eventlet
 psycopg2-binary
+cloudinary
