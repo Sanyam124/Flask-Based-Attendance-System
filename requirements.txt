@@ -9,3 +9,4 @@ numpy<2.0.0
 scikit-learn
 pandas
 eventlet
+psycopg2-binary
