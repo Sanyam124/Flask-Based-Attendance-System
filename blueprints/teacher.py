@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, Response, jsonify, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, session, Response, jsonify, flash, current_app, abort
 import csv
 from io import StringIO
 from models import db, User, Class, ClassTeacher, Attendance, Subject
@@ -270,6 +270,8 @@ def recognize_frame():
     assoc = ClassTeacher.query.get(class_teacher_id)
     if not assoc:
         return jsonify({"error": "Invalid association"}), 400
+    if assoc.teacher_id != session.get('user_id'):
+        return jsonify({"error": "Unauthorized"}), 403
         
     from utils import get_face_folder_name
     
@@ -334,6 +336,8 @@ def teacher_video_feed(class_teacher_id, session_number):
     from utils import get_face_folder_name
     
     assoc = ClassTeacher.query.get_or_404(class_teacher_id)
+    if assoc.teacher_id != session.get('user_id'):
+        abort(403)
     students_in_class = User.query.filter_by(
         class_id=assoc.class_id, role='student', is_active=True
     ).all()
@@ -355,6 +359,8 @@ def teacher_video_feed(class_teacher_id, session_number):
 def attendance_status(class_teacher_id):
     """Returns currently marked present students for real-time dashboard updates."""
     assoc = ClassTeacher.query.get_or_404(class_teacher_id)
+    if assoc.teacher_id != session.get('user_id'):
+        return jsonify({"error": "Unauthorized"}), 403
     today = date.today()
     current_session = request.args.get('session', type=int)
     if not current_session:
@@ -402,6 +408,8 @@ def end_session(class_teacher_id, session_number):
 def phone_camera(class_teacher_id, session_number):
     """Mobile-optimized camera page for scanning from a phone."""
     assoc = ClassTeacher.query.get_or_404(class_teacher_id)
+    if assoc.teacher_id != session.get('user_id'):
+        return redirect(url_for('teacher.teacher_dashboard'))
     return render_template('phone_camera.html', association=assoc, session_number=session_number)
 
 @teacher_bp.route('/teacher/api/sessions_for_date')
@@ -414,7 +422,7 @@ def sessions_for_date():
         return jsonify({"sessions": []})
     
     assoc = ClassTeacher.query.get(ct_id)
-    if not assoc:
+    if not assoc or assoc.teacher_id != session.get('user_id'):
         return jsonify({"sessions": []})
 
     sessions = db.session.query(Attendance.session).filter_by(

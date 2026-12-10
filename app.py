@@ -1,5 +1,6 @@
 import os
 import sys
+import secrets
 import webbrowser
 import threading
 import subprocess
@@ -58,8 +59,16 @@ def create_app():
     app.jinja_env.add_extension('jinja2.ext.do')
     
     # Configuration
-    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'default-secret-key-change-me')
-    app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('SQLALCHEMY_DATABASE_URI', 'sqlite:///attendance.db')
+    secret_key = os.getenv('SECRET_KEY')
+    if not secret_key:
+        secret_key = secrets.token_hex(32)
+        print(" [!] WARNING: SECRET_KEY not set; using an ephemeral random key.")
+    app.config['SECRET_KEY'] = secret_key
+
+    db_uri = os.getenv('SQLALCHEMY_DATABASE_URI') or os.getenv('DATABASE_URL') or 'sqlite:///attendance.db'
+    if db_uri.startswith('postgres://'):
+        db_uri = db_uri.replace('postgres://', 'postgresql://', 1)
+    app.config['SQLALCHEMY_DATABASE_URI'] = db_uri
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
     # Initialize extensions with app
@@ -96,55 +105,63 @@ def create_app():
                 
                 conn.commit()
                 
-                # Refine Organization and Class tables for case-insensitive uniqueness if needed
-                cursor = conn.connection.cursor()
-                cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='organization'")
-                row = cursor.fetchone()
-                if row and 'NOCASE' not in row[0].upper():
-                    conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
-                    conn.execute(sa.text("ALTER TABLE organization RENAME TO organization_old"))
-                    db.create_all()
-                    old_cols = [c['name'] for c in sa.inspect(engine).get_columns('organization_old')]
-                    cols_str = ", ".join(old_cols)
-                    conn.execute(sa.text(f"INSERT INTO organization ({cols_str}) SELECT {cols_str} FROM organization_old"))
-                    conn.execute(sa.text("DROP TABLE organization_old"))
-                    conn.execute(sa.text("PRAGMA foreign_keys = ON"))
-                    conn.commit()
+                if engine.dialect.name == 'sqlite':
+                    # Refine Organization and Class tables for case-insensitive uniqueness if needed
+                    cursor = conn.connection.cursor()
+                    cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='organization'")
+                    row = cursor.fetchone()
+                    if row and 'NOCASE' not in row[0].upper():
+                        conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
+                        conn.execute(sa.text("ALTER TABLE organization RENAME TO organization_old"))
+                        db.create_all()
+                        old_cols = [c['name'] for c in sa.inspect(engine).get_columns('organization_old')]
+                        cols_str = ", ".join(old_cols)
+                        conn.execute(sa.text(f"INSERT INTO organization ({cols_str}) SELECT {cols_str} FROM organization_old"))
+                        conn.execute(sa.text("DROP TABLE organization_old"))
+                        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+                        conn.commit()
 
-                cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='class'")
-                row = cursor.fetchone()
-                if row and 'NOCASE' not in row[0].upper():
-                    conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
-                    conn.execute(sa.text("ALTER TABLE class RENAME TO class_old"))
-                    db.create_all()
-                    old_cols = [c['name'] for c in sa.inspect(engine).get_columns('class_old')]
-                    cols_str = ", ".join(old_cols)
-                    conn.execute(sa.text(f"INSERT INTO class ({cols_str}) SELECT {cols_str} FROM class_old"))
-                    conn.execute(sa.text("DROP TABLE class_old"))
-                    conn.execute(sa.text("PRAGMA foreign_keys = ON"))
-                    conn.commit()
+                    cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='class'")
+                    row = cursor.fetchone()
+                    if row and 'NOCASE' not in row[0].upper():
+                        conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
+                        conn.execute(sa.text("ALTER TABLE class RENAME TO class_old"))
+                        db.create_all()
+                        old_cols = [c['name'] for c in sa.inspect(engine).get_columns('class_old')]
+                        cols_str = ", ".join(old_cols)
+                        conn.execute(sa.text(f"INSERT INTO class ({cols_str}) SELECT {cols_str} FROM class_old"))
+                        conn.execute(sa.text("DROP TABLE class_old"))
+                        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+                        conn.commit()
 
-                # Refine enrollment unique constraint for cross-school reuse
-                cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='user'")
-                user_sql = cursor.fetchone()[0].upper()
-                has_composite_unique = 'UNIQUE (ENROLLMENT_NUMBER, ORGANIZATION_ID)' in user_sql or 'UNIQUE ("ENROLLMENT_NUMBER", "ORGANIZATION_ID")' in user_sql
-                if not has_composite_unique:
-                    conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
-                    conn.execute(sa.text("ALTER TABLE user RENAME TO user_old"))
-                    db.create_all()
-                    old_cols = [c['name'] for c in sa.inspect(engine).get_columns('user_old')]
-                    cols_str = ", ".join(old_cols)
-                    conn.execute(sa.text(f"INSERT INTO user ({cols_str}) SELECT {cols_str} FROM user_old"))
-                    conn.execute(sa.text("DROP TABLE user_old"))
-                    conn.execute(sa.text("PRAGMA foreign_keys = ON"))
-                    conn.commit()
+                    # Refine enrollment unique constraint for cross-school reuse
+                    cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='user'")
+                    user_sql = cursor.fetchone()[0].upper()
+                    has_composite_unique = 'UNIQUE (ENROLLMENT_NUMBER, ORGANIZATION_ID)' in user_sql or 'UNIQUE ("ENROLLMENT_NUMBER", "ORGANIZATION_ID")' in user_sql
+                    if not has_composite_unique:
+                        conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
+                        conn.execute(sa.text("ALTER TABLE user RENAME TO user_old"))
+                        db.create_all()
+                        old_cols = [c['name'] for c in sa.inspect(engine).get_columns('user_old')]
+                        cols_str = ", ".join(old_cols)
+                        conn.execute(sa.text(f"INSERT INTO user ({cols_str}) SELECT {cols_str} FROM user_old"))
+                        conn.execute(sa.text("DROP TABLE user_old"))
+                        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+                        conn.commit()
             except Exception:
                 pass
 
     # Initialize Database
     with app.app_context():
-        migrate_database(app)
         db.create_all()
+        migrate_database(app)
+
+        # Sync persisted face encodings from DB (survives ephemeral container restarts)
+        try:
+            from extensions import frs
+            frs.sync_from_db()
+        except Exception as e:
+            print(f" [!] Face encoding DB sync warning: {e}")
 
         # Ensure a superadmin exists for demo deployments
         try:

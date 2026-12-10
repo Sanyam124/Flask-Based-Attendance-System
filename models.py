@@ -4,7 +4,7 @@ from extensions import db
 class Organization(db.Model):
     __tablename__ = 'organization'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(150, collation='NOCASE'), unique=True, nullable=False)
+    name = db.Column(db.String(150), unique=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     users = db.relationship('User', backref='organization', lazy=True)
@@ -15,7 +15,7 @@ class Organization(db.Model):
 class Subject(db.Model):
     __tablename__ = 'subject'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100, collation='NOCASE'), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
     organization_id = db.Column(db.Integer, db.ForeignKey('organization.id'), nullable=True)
     
     # Each subject name should be unique within an organization, not globally.
@@ -24,7 +24,7 @@ class Subject(db.Model):
 class Class(db.Model):
     __tablename__ = 'class'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(50, collation='NOCASE'), nullable=False)
+    name = db.Column(db.String(50), nullable=False)
     organization_id = db.Column(db.Integer, db.ForeignKey('organization.id'), nullable=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
 
@@ -91,4 +91,11 @@ class Attendance(db.Model):
     subject = db.relationship('Subject', backref='attendances')
     
     __table_args__ = (db.UniqueConstraint('student_id', 'date', 'subject_id', 'session', name='_student_date_subject_session_uc'),)
+
+class FaceEncoding(db.Model):
+    __tablename__ = 'face_encoding'
+    id = db.Column(db.Integer, primary_key=True)
+    person_id = db.Column(db.String(255), unique=True, nullable=False)
+    encoding = db.Column(db.LargeBinary, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -12,6 +12,7 @@ import pickle
 import numpy as np
 import face_recognition
 from PIL import Image, ImageOps
+from flask import has_app_context
 
 from config import (
     KNOWN_FACES_DIR,
@@ -90,6 +91,7 @@ class FaceRecognitionSystem:
         if not os.path.exists(KNOWN_FACES_DIR):
             self.known_encodings, self.known_names = [], []
             self._save(encodings, names)
+            self.sync_from_db()
             return
 
         for root, dirs, files in os.walk(KNOWN_FACES_DIR):
@@ -146,7 +148,47 @@ class FaceRecognitionSystem:
         self.known_encodings.append(enc)
         self.known_names.append(person_id)
         self._save(self.known_encodings, self.known_names)
+        self._save_to_db(person_id, enc)
         return True
+
+    def _save_to_db(self, person_id: str, enc):
+        """Persist a face encoding to the database so it survives ephemeral disk resets."""
+        if not has_app_context():
+            return
+        try:
+            from extensions import db
+            from models import FaceEncoding
+            record = FaceEncoding.query.filter_by(person_id=person_id).first()
+            blob = pickle.dumps(enc)
+            if record:
+                record.encoding = blob
+            else:
+                db.session.add(FaceEncoding(person_id=person_id, encoding=blob))
+            db.session.commit()
+        except Exception as e:
+            print(f"[FaceRecognition] DB save skipped: {e}")
+
+    def sync_from_db(self):
+        """Load persisted face encodings from the database into memory and local cache."""
+        if not has_app_context():
+            return
+        try:
+            from models import FaceEncoding
+            records = FaceEncoding.query.all()
+            if not records:
+                return
+            enc_map = {n: e for e, n in zip(self.known_encodings, self.known_names)}
+            for rec in records:
+                try:
+                    enc_map[rec.person_id] = pickle.loads(rec.encoding)
+                except Exception:
+                    pass
+            if enc_map:
+                self.known_names = list(enc_map.keys())
+                self.known_encodings = list(enc_map.values())
+                self._save(self.known_encodings, self.known_names)
+        except Exception as e:
+            print(f"[FaceRecognition] DB sync skipped: {e}")
 
     def is_registered(self, person_id: str) -> bool:
         """Checks if a specific person identifier is currently registered."""
